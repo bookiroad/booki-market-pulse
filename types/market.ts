@@ -1,0 +1,59 @@
+export type SignalTone = "strong" | "neutral" | "weak";
+
+export interface DataResult<T> {
+  data: T | null;
+  updatedAt: string | null;
+  error: string | null;
+}
+
+export interface MarketOverview {
+  totalMarketCap: number;
+  volume24h: number;
+  btcDominance: number;
+  ethDominance: number;
+  fearGreed: {
+    value: number;
+    classification: string;
+  };
+  altcoinSeason: number;
+}
+
+export interface StablecoinHistoryPoint {
+  timestamp: number;
+  marketCap: number;
+}
+
+export interface StablecoinLiquidity {
+  totalMarketCap: number;
+  change7d: number | null;
+  change30d: number | null;
+  usdtDominance: number | null;
+  history: StablecoinHistoryPoint[];
+}
+
+export interface KoreaAsset {
+  market: string;
+  symbol: string;
+  name: string;
+  price: number;
+  change24h: number;
+  tradingValue24h: number;
+}
+
+export interface KoreaMarketHeat {
+  listedAssets: number;
+  trackedAssets: number;
+  positivePercent: number;
+  above5Percent: number;
+  above10Percent: number;
+  belowMinus5Percent: number;
+  volumeWeightedPositiveBreadth: number;
+  topGainers: KoreaAsset[];
+  topByTradingValue: KoreaAsset[];
+}
+
+export interface DashboardData {
+  overview: DataResult<MarketOverview>;
+  stablecoins: DataResult<StablecoinLiquidity>;
+  korea: DataResult<KoreaMarketHeat>;
+}

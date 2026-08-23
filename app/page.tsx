@@ -1,16 +1,12 @@
 import { MarketTable } from "@/components/market-table";
 import { StablecoinChart } from "@/components/stablecoin-chart";
 import { getDashboardData } from "@/lib/market-data";
+import { formatKstTimestamp } from "@/lib/time";
 import type { DashboardData, MarketOverview, SignalTone, StablecoinLiquidity } from "@/types/market";
 
 const compactUsd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", notation: "compact", maximumFractionDigits: 2 });
 const compactKrw = new Intl.NumberFormat("ko-KR", { style: "currency", currency: "KRW", notation: "compact", maximumFractionDigits: 1 });
 const percent = new Intl.NumberFormat("ko-KR", { maximumFractionDigits: 1, minimumFractionDigits: 1 });
-
-function formatKst(value: string | null): string {
-  if (!value) return "업데이트 시간 없음";
-  return `${new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(value))} KST`;
-}
 
 function fearTone(value: number): SignalTone { return value >= 65 ? "strong" : value >= 40 ? "neutral" : "weak"; }
 function breadthTone(value: number): SignalTone { return value >= 60 ? "strong" : value >= 40 ? "neutral" : "weak"; }
@@ -34,9 +30,9 @@ function bookiView(data: DashboardData): string {
   const stablecoins = data.stablecoins.data;
   if (!overview && !korea && !stablecoins) return "현재 핵심 데이터 소스에 연결할 수 없어 시장 상태를 해석하지 않았습니다. 잠시 후 다시 확인해 주세요.";
   const sentiment = overview ? (overview.fearGreed.value >= 65 ? "시장 심리는 빠르게 강해졌습니다" : overview.fearGreed.value < 35 ? "시장 심리는 아직 위축돼 있습니다" : "시장 심리는 중립 범위에 있습니다") : "시장 심리 데이터는 확인 중입니다";
-  const participation = overview && overview.altcoinSeason >= 75 ? "알트코인 참여도 폭넓습니다" : korea && korea.volumeWeightedPositiveBreadth >= 60 ? "국내 시장에서는 거래대금이 실린 상승 참여가 확인됩니다" : "상승세의 폭넓은 확산은 아직 제한적입니다";
-  const liquidity = stablecoins?.change30d == null ? "신규 유동성 추세는 더 확인이 필요합니다" : stablecoins.change30d > 1 ? "스테이블코인 유동성은 한 달 전보다 늘었습니다" : "스테이블코인 유동성의 뚜렷한 확대는 아직 보이지 않습니다";
-  return `${sentiment}. ${participation}; ${liquidity}.`;
+  const participation = overview && overview.altcoinSeason >= 75 ? "알트코인 전반으로 상승 참여가 폭넓게 나타납니다" : korea && korea.volumeWeightedPositiveBreadth >= 60 ? "국내 시장에서는 거래대금이 뒷받침된 상승 참여가 확인됩니다" : "상승세가 시장 전체로 퍼진 정도는 아직 제한적입니다";
+  const liquidity = stablecoins?.change30d == null ? "신규 유동성 추세는 조금 더 확인할 필요가 있습니다" : stablecoins.change30d > 1 ? "스테이블코인 유동성은 한 달 전보다 늘었습니다" : "스테이블코인 유동성도 뚜렷한 확대는 보이지 않습니다";
+  return `${sentiment}. ${participation}. ${liquidity}.`;
 }
 
 function StatusDot({ tone }: { tone: SignalTone }) { return <span className={`status-dot status-${tone}`} aria-label={`상태: ${tone}`} />; }
@@ -46,7 +42,7 @@ function UnavailableCard({ title }: { title: string }) {
 }
 
 function SectionHeading({ eyebrow, title, description, updatedAt }: { eyebrow: string; title: string; description: string; updatedAt: string | null }) {
-  return <div className="section-heading"><div><p className="eyebrow">{eyebrow}</p><h2>{title}</h2><p className="section-description">{description}</p></div><p className="updated">Updated: {formatKst(updatedAt)}</p></div>;
+  return <div className="section-heading"><div><p className="eyebrow">{eyebrow}</p><h2>{title}</h2><p className="section-description">{description}</p></div><p className="updated">Updated: {formatKstTimestamp(updatedAt)}</p></div>;
 }
 
 function StablecoinFacts({ data }: { data: StablecoinLiquidity }) {

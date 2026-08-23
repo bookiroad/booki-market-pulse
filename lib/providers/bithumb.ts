@@ -1,4 +1,5 @@
 import type { DataResult, KoreaAsset, KoreaMarketHeat } from "@/types/market";
+import { isoFromBithumbMilliseconds } from "@/lib/time";
 import { available, fetchJson, finiteNumber, unavailable } from "./shared";
 
 const BITHUMB_API = "https://api.bithumb.com";
@@ -82,7 +83,7 @@ export async function getKoreaMarketHeat(): Promise<DataResult<KoreaMarketHeat>>
           .sort((a, b) => b.tradingValue24h - a.tradingValue24h)
           .slice(0, 10),
       },
-      new Date(latestTimestamp).toISOString(),
+      isoFromBithumbMilliseconds(latestTimestamp),
     );
   } catch (error) {
     return unavailable(error);

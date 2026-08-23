@@ -1,4 +1,5 @@
 import type { DataResult, MarketOverview } from "@/types/market";
+import { latestIsoTimestamp } from "@/lib/time";
 import { available, fetchJson, finiteNumber, unavailable } from "./shared";
 
 const KEYLESS_BASE = "https://pro-api.coinmarketcap.com/public-api";
@@ -82,10 +83,10 @@ export async function getCoinMarketCapOverview(): Promise<DataResult<MarketOverv
         },
         altcoinSeason: finiteNumber(altcoin.altcoin_index, "altcoin_index"),
       },
-      [global.last_updated, fear.update_time, altcoin.snapshot_time]
-        .filter(Boolean)
-        .sort()
-        .at(-1) || globalEnvelope.status.timestamp,
+      latestIsoTimestamp(
+        [global.last_updated, fear.update_time, altcoin.snapshot_time],
+        globalEnvelope.status.timestamp,
+      ),
     );
   } catch (error) {
     return unavailable(error);

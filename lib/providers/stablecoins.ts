@@ -1,4 +1,5 @@
 import type { DataResult, StablecoinHistoryPoint, StablecoinLiquidity } from "@/types/market";
+import { isoFromUnixSeconds } from "@/lib/time";
 import { available, fetchJson, finiteNumber, unavailable } from "./shared";
 
 const STABLECOIN_API = "https://stablecoins.llama.fi";
@@ -71,7 +72,7 @@ export async function getStablecoinLiquidity(): Promise<DataResult<StablecoinLiq
         usdtDominance: usdtMarketCap === null ? null : (usdtMarketCap / latest.marketCap) * 100,
         history: validRows.slice(-91),
       },
-      new Date(latest.timestamp * 1000).toISOString(),
+      isoFromUnixSeconds(latest.timestamp, "stablecoin.date"),
     );
   } catch (error) {
     return unavailable(error);

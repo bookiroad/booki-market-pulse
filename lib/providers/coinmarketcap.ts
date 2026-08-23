@@ -1,4 +1,4 @@
-import type { DataResult, MarketOverview } from "@/types/market";
+import type { DataResult, MarketOverview, MarketTrendPoint, MarketTrends } from "@/types/market";
 import { latestIsoTimestamp } from "@/lib/time";
 import { available, fetchJson, finiteNumber, unavailable } from "./shared";
 
@@ -30,6 +30,19 @@ interface FearGreedResponse {
 interface AltcoinSeasonResponse {
   altcoin_index: number;
   snapshot_time: string;
+}
+
+interface FearGreedHistoryRow {
+  timestamp: string;
+  value: number;
+  value_classification: string;
+}
+
+interface AltcoinSeasonHistoryResponse {
+  points: Array<{
+    timestamp: string;
+    altcoin_index: number;
+  }>;
 }
 
 function cmcConfig() {
@@ -91,4 +104,57 @@ export async function getCoinMarketCapOverview(): Promise<DataResult<MarketOverv
   } catch (error) {
     return unavailable(error);
   }
+}
+
+async function getFearGreedHistory(): Promise<DataResult<MarketTrendPoint[]>> {
+  try {
+    const { baseUrl, headers } = cmcConfig();
+    const envelope = await fetchJson<CmcEnvelope<FearGreedHistoryRow[]>>(
+      `${baseUrl}/v3/fear-and-greed/historical?limit=30`,
+      900,
+      headers,
+    );
+    const rows = assertSuccess(envelope)
+      .map((row) => ({
+        timestamp: Number(row.timestamp),
+        value: finiteNumber(row.value, "fear_and_greed.history.value"),
+        classification: String(row.value_classification || "Unclassified"),
+      }))
+      .filter((row) => Number.isFinite(row.timestamp))
+      .sort((a, b) => a.timestamp - b.timestamp);
+    if (rows.length === 0) throw new Error("CoinMarketCap returned no Fear & Greed history");
+    return available(rows, envelope.status.timestamp);
+  } catch (error) {
+    return unavailable(error);
+  }
+}
+
+async function getAltcoinSeasonHistory(): Promise<DataResult<MarketTrendPoint[]>> {
+  try {
+    const { baseUrl, headers } = cmcConfig();
+    const envelope = await fetchJson<CmcEnvelope<AltcoinSeasonHistoryResponse>>(
+      `${baseUrl}/v1/altcoin-season-index/historical?timeframe=30d`,
+      900,
+      headers,
+    );
+    const rows = assertSuccess(envelope).points
+      .map((row) => ({
+        timestamp: Math.floor(Date.parse(row.timestamp) / 1000),
+        value: finiteNumber(row.altcoin_index, "altcoin_season.history.value"),
+      }))
+      .filter((row) => Number.isFinite(row.timestamp))
+      .sort((a, b) => a.timestamp - b.timestamp);
+    if (rows.length === 0) throw new Error("CoinMarketCap returned no Altcoin Season history");
+    return available(rows, envelope.status.timestamp);
+  } catch (error) {
+    return unavailable(error);
+  }
+}
+
+export async function getCoinMarketCapTrends(): Promise<MarketTrends> {
+  const [fearGreed, altcoinSeason] = await Promise.all([
+    getFearGreedHistory(),
+    getAltcoinSeasonHistory(),
+  ]);
+  return { fearGreed, altcoinSeason };
 }

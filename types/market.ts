@@ -18,6 +18,17 @@ export interface MarketOverview {
   altcoinSeason: number;
 }
 
+export interface MarketTrendPoint {
+  timestamp: number;
+  value: number;
+  classification?: string;
+}
+
+export interface MarketTrends {
+  fearGreed: DataResult<MarketTrendPoint[]>;
+  altcoinSeason: DataResult<MarketTrendPoint[]>;
+}
+
 export interface StablecoinHistoryPoint {
   timestamp: number;
   marketCap: number;
@@ -52,8 +63,35 @@ export interface KoreaMarketHeat {
   topByTradingValue: KoreaAsset[];
 }
 
+export interface EtfFlowData {
+  netFlowUsd: number;
+  period: string;
+  sourceLabel: string;
+}
+
+export interface ScoreCategory {
+  score: number | null;
+  max: number;
+  normalized: number | null;
+  explanation: string;
+}
+
+export interface BullScoreResult {
+  score: number | null;
+  status: "Cold" | "Watch" | "Recovery" | "Bullish" | "Overheated" | "Unavailable";
+  categories: {
+    marketActivity: ScoreCategory;
+    capitalInflow: ScoreCategory;
+    altcoinBreadth: ScoreCategory;
+    riskAppetite: ScoreCategory;
+    marketStructure: ScoreCategory;
+  };
+}
+
 export interface DashboardData {
   overview: DataResult<MarketOverview>;
+  trends: MarketTrends;
   stablecoins: DataResult<StablecoinLiquidity>;
   korea: DataResult<KoreaMarketHeat>;
+  etfFlows: DataResult<EtfFlowData>;
 }

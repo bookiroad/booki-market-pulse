@@ -1,22 +1,47 @@
 # Booki Market Pulse
 
-Booki Market Pulse is a Korean-first crypto market-condition dashboard built to help answer: **“Is this a real bull market, or just a short-term rally?”**
+**A crypto market-condition dashboard for checking whether a rally is broad and liquidity-backed.**
 
-Phase 1 combines global market conditions, stablecoin liquidity, and Bithumb KRW-market breadth. Facts and rule-based interpretations are always displayed separately. The dashboard does not provide investment advice.
+[**Live Demo → booki-market-pulse.vercel.app**](https://booki-market-pulse.vercel.app/)
 
-## Stack
+Booki Market Pulse looks beyond price appreciation. It combines trading volume, liquidity, capital inflows, sentiment, and market breadth to help answer whether a crypto rally has broad participation and meaningful liquidity behind it.
 
-- Next.js 16 (App Router)
+## Key Features
+
+- Total Market Cap and 24h Trading Volume
+- BTC and ETH Dominance
+- Fear & Greed Index
+- Altcoin Season Index
+- Stablecoin Liquidity, 7d/30d change, and 90-day history
+- Bithumb Korea Market Heat, including raw and volume-weighted breadth
+- Top KRW-market gainers and assets by trading value
+- Independent loading and error states for each data provider
+
+## Data Sources
+
+| Source | Usage | Refresh window |
+| --- | --- | ---: |
+| CoinMarketCap | Global metrics, dominance, Fear & Greed, Altcoin Season | 5 minutes |
+| Bithumb Public API | KRW listings, tickers, breadth, and trading value | 60 seconds |
+| DeFiLlama | Stablecoin totals, composition, and historical liquidity | 15 minutes |
+
+Provider responses are validated and normalized on the server. If one source fails, the remaining dashboard sections continue to render without fabricated fallback data.
+
+## Tech Stack
+
+- Next.js 16 with the App Router
 - TypeScript
 - Tailwind CSS 4
 - Recharts
-- Server-side provider adapters with Next.js revalidation
+- Vercel
 
-## Local setup
+## Run Locally
 
 Requirements: Node.js 20.9 or newer and npm.
 
 ```bash
+git clone https://github.com/bookiroad/booki-market-pulse.git
+cd booki-market-pulse
 npm install
 cp .env.example .env.local
 npm run dev
@@ -24,21 +49,9 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000).
 
-No API key is required. To use an authenticated CoinMarketCap plan later, add `COINMARKETCAP_API_KEY` to `.env.local`; the UI and normalized types do not change.
+The dashboard works in keyless mode. An authenticated CoinMarketCap plan can be enabled by setting `COINMARKETCAP_API_KEY` in `.env.local`; keep this variable server-side. `SITE_URL` may be set to an explicit canonical deployment origin when needed.
 
-Set the server-only `SITE_URL` variable to the canonical deployed origin if you want explicit social metadata outside Vercel. On Vercel, the preview or production URL is detected automatically.
-
-## Data sources and refresh windows
-
-| Section | Source | Refresh |
-| --- | --- | ---: |
-| Global metrics, Fear & Greed, Altcoin Season | CoinMarketCap keyless public API | 5 minutes |
-| Stablecoin totals, history, USDT share | DeFiLlama stablecoins API | 15 minutes |
-| KRW listings and tickers | Bithumb public API | 60 seconds |
-
-Each provider validates and normalizes its own upstream response. A failed source returns an unavailable result so other dashboard sections continue rendering. No fallback values or sample market figures are used.
-
-## Quality checks
+Quality checks:
 
 ```bash
 npm run lint
@@ -46,6 +59,30 @@ npm run typecheck
 npm run build
 ```
 
-## Deploy to Vercel
+## Project Structure
 
-Import the repository in Vercel and deploy with the detected Next.js settings. No environment variables are required for keyless mode. If you add `COINMARKETCAP_API_KEY`, configure it as a server-side environment variable in Vercel.
+```text
+app/                  Next.js pages, layouts, loading/error UI, and styles
+components/           Market table and stablecoin chart components
+lib/market-data.ts    Dashboard data orchestration
+lib/providers/        CoinMarketCap, Bithumb, and DeFiLlama adapters
+types/market.ts       Normalized market-data types
+public/               Static assets
+```
+
+## Phase 1 — Implemented
+
+Phase 1 delivers a responsive, live-data dashboard with global market metrics, sentiment and altcoin-participation indicators, stablecoin liquidity trends, and Bithumb KRW-market breadth. Facts are separated from deterministic interpretations, provider failures are isolated, and timestamps are displayed in KST.
+
+## Phase 2 — Roadmap
+
+The following features are planned and are **not implemented yet**:
+
+- Booki Bull Score (0–100)
+- Category scores
+- Automated Booki View
+- X share summary
+
+## Disclaimer
+
+Booki Market Pulse is provided for informational purposes only. It is not investment advice.

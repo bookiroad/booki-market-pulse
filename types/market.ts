@@ -24,9 +24,18 @@ export interface MarketTrendPoint {
   classification?: string;
 }
 
+export interface GlobalMarketTrendPoint {
+  timestamp: number;
+  totalMarketCap: number;
+  volume24h: number;
+  btcDominance: number;
+  ethDominance: number;
+}
+
 export interface MarketTrends {
   fearGreed: DataResult<MarketTrendPoint[]>;
   altcoinSeason: DataResult<MarketTrendPoint[]>;
+  globalMarket: DataResult<GlobalMarketTrendPoint[]>;
 }
 
 export interface StablecoinHistoryPoint {

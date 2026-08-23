@@ -1,4 +1,4 @@
-import type { DataResult, MarketOverview, MarketTrendPoint, MarketTrends } from "@/types/market";
+import type { DataResult, GlobalMarketTrendPoint, MarketOverview, MarketTrendPoint, MarketTrends } from "@/types/market";
 import { latestIsoTimestamp } from "@/lib/time";
 import { available, fetchJson, finiteNumber, unavailable } from "./shared";
 
@@ -42,6 +42,15 @@ interface AltcoinSeasonHistoryResponse {
   points: Array<{
     timestamp: string;
     altcoin_index: number;
+  }>;
+}
+
+interface GlobalMetricsHistoryResponse {
+  quotes: Array<{
+    timestamp: string;
+    btc_dominance: number;
+    eth_dominance: number;
+    quote: { USD: { total_market_cap: number; total_volume_24h: number } };
   }>;
 }
 
@@ -151,10 +160,48 @@ async function getAltcoinSeasonHistory(): Promise<DataResult<MarketTrendPoint[]>
   }
 }
 
+async function getGlobalMarketHistory(): Promise<DataResult<GlobalMarketTrendPoint[]>> {
+  const apiKey = process.env.COINMARKETCAP_API_KEY?.trim();
+  if (!apiKey) {
+    return { data: null, updatedAt: null, error: "Authenticated Global Metrics history is not configured" };
+  }
+
+  try {
+    const end = new Date();
+    const start = new Date(end.getTime() - 30 * 86_400_000);
+    const params = new URLSearchParams({
+      time_start: start.toISOString(),
+      time_end: end.toISOString(),
+      interval: "1d",
+      convert: "USD",
+    });
+    const envelope = await fetchJson<CmcEnvelope<GlobalMetricsHistoryResponse>>(
+      `${AUTHENTICATED_BASE}/v1/global-metrics/quotes/historical?${params}`,
+      3600,
+      { "X-CMC_PRO_API_KEY": apiKey },
+    );
+    const rows = assertSuccess(envelope).quotes
+      .map((row) => ({
+        timestamp: Math.floor(Date.parse(row.timestamp) / 1000),
+        totalMarketCap: finiteNumber(row.quote?.USD?.total_market_cap, "global_history.total_market_cap"),
+        volume24h: finiteNumber(row.quote?.USD?.total_volume_24h, "global_history.total_volume_24h"),
+        btcDominance: finiteNumber(row.btc_dominance, "global_history.btc_dominance"),
+        ethDominance: finiteNumber(row.eth_dominance, "global_history.eth_dominance"),
+      }))
+      .filter((row) => Number.isFinite(row.timestamp))
+      .sort((a, b) => a.timestamp - b.timestamp);
+    if (rows.length === 0) throw new Error("CoinMarketCap returned no Global Metrics history");
+    return available(rows, envelope.status.timestamp);
+  } catch (error) {
+    return unavailable(error);
+  }
+}
+
 export async function getCoinMarketCapTrends(): Promise<MarketTrends> {
-  const [fearGreed, altcoinSeason] = await Promise.all([
+  const [fearGreed, altcoinSeason, globalMarket] = await Promise.all([
     getFearGreedHistory(),
     getAltcoinSeasonHistory(),
+    getGlobalMarketHistory(),
   ]);
-  return { fearGreed, altcoinSeason };
+  return { fearGreed, altcoinSeason, globalMarket };
 }

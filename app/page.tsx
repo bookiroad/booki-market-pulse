@@ -1,6 +1,6 @@
 import { BullScore } from "@/components/bull-score";
 import { MarketTable } from "@/components/market-table";
-import { MarketTrends } from "@/components/market-trends";
+import { MarketTrends, OptionalGlobalTrends } from "@/components/market-trends";
 import { ShareActions } from "@/components/share-actions";
 import { StablecoinChart } from "@/components/stablecoin-chart";
 import { buildBookiView, buildShareSummary } from "@/lib/market-view";
@@ -101,6 +101,7 @@ export default async function Home() {
         <section aria-labelledby="market-trends">
           <SectionHeading eyebrow="30-DAY CONTEXT" title="Market Trends" description="현재 심리와 알트코인 참여가 최근 한 달 안에서 어디에 있는지 확인합니다." />
           <MarketTrends fearGreed={data.trends.fearGreed} altcoinSeason={data.trends.altcoinSeason} />
+          <OptionalGlobalTrends result={data.trends.globalMarket} />
         </section>
 
         <section aria-labelledby="stablecoin-liquidity">

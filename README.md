@@ -8,13 +8,15 @@ Booki Market Pulse looks beyond price appreciation. It combines trading volume, 
 
 ## Key Features
 
+- Booki Bull Score (0–100) with Cold, Watch, Recovery, Bullish, and Overheated states
+- Five transparent scoring categories: Market Activity, Capital Inflow, Altcoin Breadth, Risk Appetite, and Market Structure
 - Total Market Cap and 24h Trading Volume
 - BTC and ETH Dominance
-- Fear & Greed Index
-- Altcoin Season Index
+- 30-day Fear & Greed and Altcoin Season trend charts
 - Stablecoin Liquidity, 7d/30d change, and 90-day history
-- Bithumb Korea Market Heat, including raw and volume-weighted breadth
+- Bithumb Korea Market Heat with threshold bars and volume-weighted breadth
 - Top KRW-market gainers and assets by trading value
+- Shareable X summary and clipboard-ready Market Check
 - Independent loading and error states for each data provider
 
 ## Data Sources
@@ -49,13 +51,14 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000).
 
-The dashboard works in keyless mode. An authenticated CoinMarketCap plan can be enabled by setting `COINMARKETCAP_API_KEY` in `.env.local`; keep this variable server-side. `SITE_URL` may be set to an explicit canonical deployment origin when needed.
+The dashboard works in keyless mode. An authenticated CoinMarketCap plan can be enabled by setting `COINMARKETCAP_API_KEY` in `.env.local`; keep this variable server-side. `ETF_FLOWS_JSON` accepts an optional, server-only manual ETF flow payload and remains unavailable when unset. `SITE_URL` may be set to an explicit canonical deployment origin when needed.
 
 Quality checks:
 
 ```bash
 npm run lint
 npm run typecheck
+npm test
 npm run build
 ```
 
@@ -63,25 +66,31 @@ npm run build
 
 ```text
 app/                  Next.js pages, layouts, loading/error UI, and styles
-components/           Market table and stablecoin chart components
+components/           Score, chart, table, breadth, and sharing UI
 lib/market-data.ts    Dashboard data orchestration
 lib/providers/        CoinMarketCap, Bithumb, and DeFiLlama adapters
+lib/scoring.ts        Deterministic Bull Score engine
 types/market.ts       Normalized market-data types
 public/               Static assets
 ```
 
-## Phase 1 — Implemented
+## Implemented
 
-Phase 1 delivers a responsive, live-data dashboard with global market metrics, sentiment and altcoin-participation indicators, stablecoin liquidity trends, and Bithumb KRW-market breadth. Facts are separated from deterministic interpretations, provider failures are isolated, and timestamps are displayed in KST.
+Phase 1 established the responsive live-data dashboard, isolated providers, normalized KST timestamps, and deterministic market interpretation. Phase 2 adds the Booki Bull Score, five category scores, 30-day Fear & Greed and Altcoin Season charts, compact market-breadth visualization, and X/clipboard sharing.
 
-## Phase 2 — Roadmap
+The score is a weighted heuristic. Missing sub-signals are excluded and remaining weights are normalized; unavailable provider data is never converted to zero. Extreme Fear & Greed receives an overheating penalty, while dominance is evaluated together with participation rather than as a standalone bullish or bearish signal.
 
-The following features are planned and are **not implemented yet**:
+## Future Roadmap
 
-- Booki Bull Score (0–100)
-- Category scores
-- Automated Booki View
-- X share summary
+The following features are **not implemented yet**:
+
+- Automated ETF flow provider
+- Richer historical market data
+- Alerts
+- Score backtesting
+- Personal watchlists
+
+The model has not been scientifically validated or backtested and should not be treated as predictive.
 
 ## Disclaimer
 

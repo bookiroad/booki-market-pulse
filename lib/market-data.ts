@@ -1,6 +1,7 @@
 import { getKoreaMarketHeat } from "./providers/bithumb";
 import {
   CMC_THROTTLED,
+  sharedCmc,
   getCoinMarketCapOverview,
   getFearGreed,
   getAltcoinSeason,
@@ -46,12 +47,16 @@ export function cachedFeed<T>(load: () => Promise<DataResult<T>>, seconds: numbe
   };
 }
 
-const overviewFeed = cachedFeed(getCoinMarketCapOverview, 300, 1);
-const fearFeed = cachedFeed(getFearGreed, 300, 36);
-const altFeed = cachedFeed(getAltcoinSeason, 300, 36);
-const fearHistory = cachedFeed(getFearGreedHistory, 900);
-const altHistory = cachedFeed(getAltcoinSeasonHistory, 900);
-const globalHistory = cachedFeed(getGlobalMarketHistory, 3600);
+function cmcFeed<T>(key: string, load: () => Promise<DataResult<T>>, seconds: number, maxAgeHours?: number) {
+  return cachedFeed(sharedCmc(key, load, seconds), process.env.VERCEL_ENV ? 60 : seconds, maxAgeHours);
+}
+
+const overviewFeed = cmcFeed("overview", getCoinMarketCapOverview, 300, 1);
+const fearFeed = cmcFeed("fear", getFearGreed, 300, 36);
+const altFeed = cmcFeed("alt", getAltcoinSeason, 300, 36);
+const fearHistory = cmcFeed("fear-history", getFearGreedHistory, 900);
+const altHistory = cmcFeed("alt-history", getAltcoinSeasonHistory, 900);
+const globalHistory = cmcFeed("global-history", getGlobalMarketHistory, 3600);
 const stableFeed = cachedFeed(getStablecoinLiquidity, 900, 36);
 const koreaFeed = cachedFeed(getKoreaMarketHeat, 60, 1);
 const etfFeed = cachedFeed(getEtfFlows, 300, 36);

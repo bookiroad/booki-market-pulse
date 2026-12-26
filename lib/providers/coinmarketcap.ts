@@ -1,3 +1,4 @@
+import { getCache } from "@vercel/functions";
 import type {
   DataResult,
   GlobalMarketTrendPoint,
@@ -12,6 +13,31 @@ export const CMC_THROTTLED = "CoinMarketCap rate limited";
 let resumeAt = 0;
 let queue = Promise.resolve();
 
+function sharedCache() {
+  if (!process.env.VERCEL_ENV) return;
+  const mode = process.env.COINMARKETCAP_API_KEY?.trim() ? "key" : "public";
+  return getCache({ namespace: `cmc-v1-${process.env.VERCEL_ENV}-${mode}` });
+}
+
+// Share parsed successes only. Keep original timestamps for cachedFeed's age checks.
+export function sharedCmc<T>(key: string, load: () => Promise<DataResult<T>>, seconds: number) {
+  return async (): Promise<DataResult<T>> => {
+    const cache = sharedCache();
+    if (!cache) return load();
+    const saved = await cache.get(key).catch(() => null) as
+      { result: DataResult<T>; fetched: number } | null;
+    const age = saved ? Date.now() - saved.fetched : Infinity;
+    if (saved && age < seconds * 1000) return saved.result;
+    const result = await load();
+    if (result.data !== null) {
+      await cache.set(key, { result, fetched: Date.now() }, { ttl: 3600 }).catch(() => {});
+    } else if (result.error === CMC_THROTTLED && saved && age < 3600_000) {
+      return saved.result;
+    }
+    return result;
+  };
+}
+
 function unavailable<T>(error: unknown): DataResult<T> {
   if (error instanceof Error && error.message === CMC_THROTTLED) {
     return { data: null, updatedAt: null, error: CMC_THROTTLED };
@@ -23,6 +49,11 @@ function unavailable<T>(error: unknown): DataResult<T> {
 function fetchJson<T>(url: string, headers?: HeadersInit): Promise<T> {
   const deadline = Date.now() + 12_000;
   const result = queue.then(async () => {
+    const cache = sharedCache();
+    if (cache && Date.now() >= resumeAt) {
+      const until = await cache.get("resumeAt").catch(() => null);
+      if (typeof until === "number") resumeAt = until;
+    }
     if (Date.now() < resumeAt) throw new Error(CMC_THROTTLED);
     resumeAt = 0;
     if (Date.now() >= deadline) throw new Error("CoinMarketCap queue timed out");
@@ -34,6 +65,7 @@ function fetchJson<T>(url: string, headers?: HeadersInit): Promise<T> {
       const now = Date.now();
       const retry = /^\d+$/.test(value) ? now + Number(value) * 1000 : Date.parse(value);
       resumeAt = Math.max(now + 60_000, Number.isFinite(retry) ? retry : 0);
+      await cache?.set("resumeAt", resumeAt, { ttl: Math.ceil((resumeAt - now) / 1000) }).catch(() => {});
       console.warn(`[CoinMarketCap] HTTP 429, pausing requests for ${Math.ceil((resumeAt - now) / 1000)}s`);
       throw new Error(CMC_THROTTLED);
     }

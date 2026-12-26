@@ -1,11 +1,42 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { cachedFeed } from "../market-data";
-import { getAltcoinSeason, getFearGreed } from "./coinmarketcap";
+import { CMC_THROTTLED, getAltcoinSeason, getFearGreed, sharedCmc } from "./coinmarketcap";
+
+const store = vi.hoisted(() => new Map<string, unknown>());
+vi.mock("@vercel/functions", () => ({
+  getCache: () => ({
+    get: async (key: string) => store.get(key),
+    set: async (key: string, value: unknown) => store.set(key, value),
+  }),
+}));
 
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+  store.clear();
   vi.restoreAllMocks();
+});
+
+it("shares successes and a 429 cooldown across cold readers", async () => {
+  vi.stubEnv("VERCEL_ENV", "production");
+  vi.useFakeTimers();
+  const request = vi.fn();
+  vi.stubGlobal("fetch", request);
+  const original = { data: 20, updatedAt: new Date().toISOString(), error: null };
+  await sharedCmc("alt", async () => original, 300)();
+  const read = sharedCmc("alt", getAltcoinSeason, 300);
+  expect(await read()).toEqual(original);
+  store.set("resumeAt", Date.now() + 400_000);
+  vi.advanceTimersByTime(301_000);
+  expect(await read()).toEqual(original);
+  expect((await getFearGreed()).error).toBe(CMC_THROTTLED);
+  expect(request).not.toHaveBeenCalled();
+  vi.advanceTimersByTime(3600_000);
+  request.mockResolvedValue(Response.json({ status: { error_code: 0 }, data: {
+    altcoin_index: 23, snapshot_time: new Date().toISOString(),
+  } }));
+  expect((await read()).data).toBe(23);
 });
 
 it.each(["seconds", "date", "missing"])("handles CMC 429 with %s Retry-After", async (mode) => {

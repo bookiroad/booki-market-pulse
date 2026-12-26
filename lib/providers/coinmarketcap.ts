@@ -1,5 +1,11 @@
-import type { DataResult, GlobalMarketTrendPoint, MarketOverview, MarketTrendPoint, MarketTrends } from "@/types/market";
-import { latestIsoTimestamp } from "@/lib/time";
+import type {
+  DataResult,
+  GlobalMarketTrendPoint,
+  MarketOverview,
+  MarketTrendPoint,
+  Sentiment,
+} from "@/types/market";
+
 import { available, fetchJson, finiteNumber, unavailable } from "./shared";
 
 const KEYLESS_BASE = "https://pro-api.coinmarketcap.com/public-api";
@@ -71,56 +77,61 @@ function assertSuccess<T>(response: CmcEnvelope<T>): T {
 export async function getCoinMarketCapOverview(): Promise<DataResult<MarketOverview>> {
   try {
     const { baseUrl, headers } = cmcConfig();
-    const [globalEnvelope, fearEnvelope, altEnvelope] = await Promise.all([
-      fetchJson<CmcEnvelope<GlobalMetricsResponse>>(
+    const global = assertSuccess(
+      await fetchJson<CmcEnvelope<GlobalMetricsResponse>>(
         `${baseUrl}/v1/global-metrics/quotes/latest?convert=USD`,
-        300,
         headers,
       ),
-      fetchJson<CmcEnvelope<FearGreedResponse>>(
-        `${baseUrl}/v3/fear-and-greed/latest`,
-        300,
-        headers,
-      ),
-      fetchJson<CmcEnvelope<AltcoinSeasonResponse>>(
-        `${baseUrl}/v1/altcoin-season-index/latest`,
-        300,
-        headers,
-      ),
-    ]);
-
-    const global = assertSuccess(globalEnvelope);
-    const fear = assertSuccess(fearEnvelope);
-    const altcoin = assertSuccess(altEnvelope);
-
+    );
     return available(
       {
         totalMarketCap: finiteNumber(global.quote?.USD?.total_market_cap, "total_market_cap"),
         volume24h: finiteNumber(global.quote?.USD?.total_volume_24h, "total_volume_24h"),
         btcDominance: finiteNumber(global.btc_dominance, "btc_dominance"),
         ethDominance: finiteNumber(global.eth_dominance, "eth_dominance"),
-        fearGreed: {
-          value: finiteNumber(fear.value, "fear_and_greed.value"),
-          classification: String(fear.value_classification || "Unclassified"),
-        },
-        altcoinSeason: finiteNumber(altcoin.altcoin_index, "altcoin_index"),
       },
-      latestIsoTimestamp(
-        [global.last_updated, fear.update_time, altcoin.snapshot_time],
-        globalEnvelope.status.timestamp,
-      ),
+      global.last_updated,
     );
   } catch (error) {
     return unavailable(error);
   }
 }
 
-async function getFearGreedHistory(): Promise<DataResult<MarketTrendPoint[]>> {
+export async function getFearGreed(): Promise<DataResult<Sentiment["fearGreed"]>> {
+  try {
+    const { baseUrl, headers } = cmcConfig();
+    const fear = assertSuccess(
+      await fetchJson<CmcEnvelope<FearGreedResponse>>(`${baseUrl}/v3/fear-and-greed/latest`, headers),
+    );
+    return available(
+      {
+        value: finiteNumber(fear.value, "fear_and_greed.value"),
+        classification: String(fear.value_classification || "Unclassified"),
+      },
+      fear.update_time,
+    );
+  } catch (error) {
+    return unavailable(error);
+  }
+}
+
+export async function getAltcoinSeason(): Promise<DataResult<number>> {
+  try {
+    const { baseUrl, headers } = cmcConfig();
+    const alt = assertSuccess(
+      await fetchJson<CmcEnvelope<AltcoinSeasonResponse>>(`${baseUrl}/v1/altcoin-season-index/latest`, headers),
+    );
+    return available(finiteNumber(alt.altcoin_index, "altcoin_index"), alt.snapshot_time);
+  } catch (error) {
+    return unavailable(error);
+  }
+}
+
+export async function getFearGreedHistory(): Promise<DataResult<MarketTrendPoint[]>> {
   try {
     const { baseUrl, headers } = cmcConfig();
     const envelope = await fetchJson<CmcEnvelope<FearGreedHistoryRow[]>>(
       `${baseUrl}/v3/fear-and-greed/historical?limit=30`,
-      900,
       headers,
     );
     const rows = assertSuccess(envelope)
@@ -138,16 +149,15 @@ async function getFearGreedHistory(): Promise<DataResult<MarketTrendPoint[]>> {
   }
 }
 
-async function getAltcoinSeasonHistory(): Promise<DataResult<MarketTrendPoint[]>> {
+export async function getAltcoinSeasonHistory(): Promise<DataResult<MarketTrendPoint[]>> {
   try {
     const { baseUrl, headers } = cmcConfig();
     const envelope = await fetchJson<CmcEnvelope<AltcoinSeasonHistoryResponse>>(
       `${baseUrl}/v1/altcoin-season-index/historical?timeframe=30d`,
-      900,
       headers,
     );
-    const rows = assertSuccess(envelope).points
-      .map((row) => ({
+    const rows = assertSuccess(envelope)
+      .points.map((row) => ({
         timestamp: Math.floor(Date.parse(row.timestamp) / 1000),
         value: finiteNumber(row.altcoin_index, "altcoin_season.history.value"),
       }))
@@ -160,7 +170,7 @@ async function getAltcoinSeasonHistory(): Promise<DataResult<MarketTrendPoint[]>
   }
 }
 
-async function getGlobalMarketHistory(): Promise<DataResult<GlobalMarketTrendPoint[]>> {
+export async function getGlobalMarketHistory(): Promise<DataResult<GlobalMarketTrendPoint[]>> {
   const apiKey = process.env.COINMARKETCAP_API_KEY?.trim();
   if (!apiKey) {
     return { data: null, updatedAt: null, error: "Authenticated Global Metrics history is not configured" };
@@ -177,11 +187,10 @@ async function getGlobalMarketHistory(): Promise<DataResult<GlobalMarketTrendPoi
     });
     const envelope = await fetchJson<CmcEnvelope<GlobalMetricsHistoryResponse>>(
       `${AUTHENTICATED_BASE}/v1/global-metrics/quotes/historical?${params}`,
-      3600,
       { "X-CMC_PRO_API_KEY": apiKey },
     );
-    const rows = assertSuccess(envelope).quotes
-      .map((row) => ({
+    const rows = assertSuccess(envelope)
+      .quotes.map((row) => ({
         timestamp: Math.floor(Date.parse(row.timestamp) / 1000),
         totalMarketCap: finiteNumber(row.quote?.USD?.total_market_cap, "global_history.total_market_cap"),
         volume24h: finiteNumber(row.quote?.USD?.total_volume_24h, "global_history.total_volume_24h"),
@@ -195,13 +204,4 @@ async function getGlobalMarketHistory(): Promise<DataResult<GlobalMarketTrendPoi
   } catch (error) {
     return unavailable(error);
   }
-}
-
-export async function getCoinMarketCapTrends(): Promise<MarketTrends> {
-  const [fearGreed, altcoinSeason, globalMarket] = await Promise.all([
-    getFearGreedHistory(),
-    getAltcoinSeasonHistory(),
-    getGlobalMarketHistory(),
-  ]);
-  return { fearGreed, altcoinSeason, globalMarket };
 }

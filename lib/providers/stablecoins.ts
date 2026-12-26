@@ -1,5 +1,5 @@
 import type { DataResult, StablecoinHistoryPoint, StablecoinLiquidity } from "@/types/market";
-import { isoFromUnixSeconds } from "@/lib/time";
+import { isoFromUnixSeconds } from "../time";
 import { available, fetchJson, finiteNumber, unavailable } from "./shared";
 
 const STABLECOIN_API = "https://stablecoins.llama.fi";
@@ -26,14 +26,14 @@ function closestAtOrBefore(
   rows: StablecoinHistoryPoint[],
   targetTimestamp: number,
 ): StablecoinHistoryPoint | undefined {
-  return [...rows].reverse().find((row) => row.timestamp <= targetTimestamp);
+  return [...rows].reverse().find((row) => row.timestamp <= targetTimestamp && targetTimestamp - row.timestamp < 86_400);
 }
 
 export async function getStablecoinLiquidity(): Promise<DataResult<StablecoinLiquidity>> {
   try {
     const [chartResponse, listResponse] = await Promise.all([
-      fetchJson<ChartRow[]>(`${STABLECOIN_API}/stablecoincharts/all`, 900),
-      fetchJson<StablecoinList>(`${STABLECOIN_API}/stablecoins?includePrices=true`, 900),
+      fetchJson<ChartRow[]>(`${STABLECOIN_API}/stablecoincharts/all`),
+      fetchJson<StablecoinList>(`${STABLECOIN_API}/stablecoins?includePrices=true`).catch(() => null),
     ]);
 
     const now = Math.floor(Date.now() / 1000);
@@ -47,7 +47,7 @@ export async function getStablecoinLiquidity(): Promise<DataResult<StablecoinLiq
           Number.isFinite(row.timestamp) &&
           Number.isFinite(row.marketCap) &&
           row.marketCap > 0 &&
-          row.timestamp <= now + 86_400,
+          row.timestamp <= now,
       )
       .sort((a, b) => a.timestamp - b.timestamp);
 
@@ -56,11 +56,11 @@ export async function getStablecoinLiquidity(): Promise<DataResult<StablecoinLiq
 
     const sevenDaysAgo = closestAtOrBefore(validRows, latest.timestamp - 7 * 86_400);
     const thirtyDaysAgo = closestAtOrBefore(validRows, latest.timestamp - 30 * 86_400);
-    const usdt = listResponse.peggedAssets?.find((asset) => asset.symbol === "USDT");
+    const usdt = listResponse?.peggedAssets?.find((asset) => asset.symbol === "USDT");
     const usdtSupply = usdt?.circulating?.peggedUSD;
-    const usdtPrice = typeof usdt?.price === "number" ? usdt.price : 1;
+    const usdtPrice = typeof usdt?.price === "number" ? usdt.price : null;
     const usdtMarketCap =
-      typeof usdtSupply === "number" && Number.isFinite(usdtSupply)
+      usdtPrice !== null && Number.isFinite(usdtPrice) && typeof usdtSupply === "number" && Number.isFinite(usdtSupply)
         ? usdtSupply * usdtPrice
         : null;
 
@@ -70,7 +70,7 @@ export async function getStablecoinLiquidity(): Promise<DataResult<StablecoinLiq
         change7d: percentChange(latest.marketCap, sevenDaysAgo),
         change30d: percentChange(latest.marketCap, thirtyDaysAgo),
         usdtDominance: usdtMarketCap === null ? null : (usdtMarketCap / latest.marketCap) * 100,
-        history: validRows.slice(-91),
+        history: validRows.filter((row) => row.timestamp >= latest.timestamp - 90 * 86_400),
       },
       isoFromUnixSeconds(latest.timestamp, "stablecoin.date"),
     );

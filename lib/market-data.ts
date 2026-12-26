@@ -1,17 +1,76 @@
-import { getKoreaMarketHeat } from "@/lib/providers/bithumb";
-import { getCoinMarketCapOverview, getCoinMarketCapTrends } from "@/lib/providers/coinmarketcap";
-import { getEtfFlows } from "@/lib/providers/etf";
-import { getStablecoinLiquidity } from "@/lib/providers/stablecoins";
-import type { DashboardData } from "@/types/market";
+import { getKoreaMarketHeat } from "./providers/bithumb";
+import {
+  getCoinMarketCapOverview,
+  getFearGreed,
+  getAltcoinSeason,
+  getFearGreedHistory,
+  getAltcoinSeasonHistory,
+  getGlobalMarketHistory,
+} from "./providers/coinmarketcap";
+import { getEtfFlows } from "./providers/etf";
+import { getStablecoinLiquidity } from "./providers/stablecoins";
+import { unavailable } from "./providers/shared";
+import type { DashboardData, DataResult } from "@/types/market";
+
+// One slot per feed per server instance. Never return expired results while refreshing.
+export function cachedFeed<T>(load: () => Promise<DataResult<T>>, seconds: number, maxAgeHours?: number) {
+  let cached: DataResult<T> | undefined;
+  let pending: Promise<DataResult<T>> | undefined;
+  let expires = 0;
+
+  function validate(result: DataResult<T>): DataResult<T> {
+    if (maxAgeHours === undefined || result.data === null) return result;
+    const age = Date.now() - Date.parse(result.updatedAt ?? "");
+    if (!Number.isFinite(age) || age < -300_000 || age > maxAgeHours * 3_600_000) {
+      return { data: null, updatedAt: result.updatedAt ?? null, error: "Source time stale or invalid" };
+    }
+    return result;
+  }
+
+  return async () => {
+    if (cached && Date.now() < expires) return validate(cached);
+    pending ??= load()
+      .catch(unavailable<T>)
+      .then((result) => {
+        cached = validate(result);
+        expires = Date.now() + 1000 * (cached.data === null ? 60 : seconds);
+        pending = undefined;
+        return cached;
+      });
+    return pending;
+  };
+}
+
+const overviewFeed = cachedFeed(getCoinMarketCapOverview, 300, 1);
+const fearFeed = cachedFeed(getFearGreed, 300, 36);
+const altFeed = cachedFeed(getAltcoinSeason, 300, 36);
+const fearHistory = cachedFeed(getFearGreedHistory, 900);
+const altHistory = cachedFeed(getAltcoinSeasonHistory, 900);
+const globalHistory = cachedFeed(getGlobalMarketHistory, 3600);
+const stableFeed = cachedFeed(getStablecoinLiquidity, 900, 36);
+const koreaFeed = cachedFeed(getKoreaMarketHeat, 60, 1);
+const etfFeed = cachedFeed(getEtfFlows, 300, 36);
 
 export async function getDashboardData(): Promise<DashboardData> {
-  const [overview, trends, stablecoins, korea, etfFlows] = await Promise.all([
-    getCoinMarketCapOverview(),
-    getCoinMarketCapTrends(),
-    getStablecoinLiquidity(),
-    getKoreaMarketHeat(),
-    getEtfFlows(),
-  ]);
-
-  return { overview, trends, stablecoins, korea, etfFlows };
+  const [overview, fearGreed, altcoinSeason, stablecoins, korea, etfFlows, fear, alt, globalMarket] =
+    await Promise.all([
+      overviewFeed(),
+      fearFeed(),
+      altFeed(),
+      stableFeed(),
+      koreaFeed(),
+      etfFeed(),
+      fearHistory(),
+      altHistory(),
+      globalHistory(),
+    ]);
+  return {
+    overview,
+    fearGreed,
+    altcoinSeason,
+    stablecoins,
+    korea,
+    etfFlows,
+    trends: { fearGreed: fear, altcoinSeason: alt, globalMarket },
+  };
 }

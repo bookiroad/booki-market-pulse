@@ -9,6 +9,8 @@ import type {
 
 export interface ScoringInput {
   overview: MarketOverview | null;
+  fearGreed: number | null;
+  altcoinSeason: number | null;
   stablecoins: StablecoinLiquidity | null;
   korea: KoreaMarketHeat | null;
   etfFlows?: EtfFlowData | null;
@@ -49,12 +51,14 @@ function interpolate(value: number, points: Array<[number, number]>): number {
 }
 
 function normalizedWeighted(signals: WeightedSignal[]): number | null {
-  const available = signals.filter(
-    (signal): signal is { value: number; weight: number } => signal.value !== null,
-  );
-  const weight = available.reduce((sum, signal) => sum + signal.weight, 0);
-  if (weight === 0) return null;
-  return clamp(available.reduce((sum, signal) => sum + signal.value * signal.weight, 0) / weight);
+  let weightedSum = 0;
+  let weight = 0;
+  for (const signal of signals) {
+    if (signal.value === null) continue;
+    weightedSum += signal.value * signal.weight;
+    weight += signal.weight;
+  }
+  return weight ? clamp(weightedSum / weight) : null;
 }
 
 function category(max: number, normalized: number | null, explanation: string): ScoreCategory {
@@ -102,13 +106,13 @@ function capitalInflow(stablecoins: StablecoinLiquidity | null, etfFlows: EtfFlo
   return category(CATEGORY_MAX.capitalInflow, normalized, explanation);
 }
 
-function altcoinBreadth(overview: MarketOverview | null, korea: KoreaMarketHeat | null): ScoreCategory {
+function altcoinBreadth(alt: number | null, korea: KoreaMarketHeat | null): ScoreCategory {
   const momentum = korea
     ? 0.7 * interpolate(korea.above5Percent, [[0, 0], [10, 35], [25, 75], [45, 100]]) +
       0.3 * interpolate(korea.above10Percent, [[0, 0], [5, 40], [15, 80], [30, 100]])
     : null;
   const normalized = normalizedWeighted([
-    { value: overview ? clamp(overview.altcoinSeason) : null, weight: 40 },
+    { value: alt !== null ? clamp(alt) : null, weight: 40 },
     { value: korea ? clamp(korea.positivePercent) : null, weight: 20 },
     // The +10% cohort refines the +5% momentum signal instead of adding a hidden sixth weight.
     { value: momentum, weight: 15 },
@@ -117,10 +121,10 @@ function altcoinBreadth(overview: MarketOverview | null, korea: KoreaMarketHeat 
   return category(
     CATEGORY_MAX.altcoinBreadth,
     normalized,
-    overview && korea
-      ? `Altcoin Season is ${Math.round(overview.altcoinSeason)}, while ${korea.volumeWeightedPositiveBreadth.toFixed(1)}% of Korea trading value is in rising assets.`
-      : overview
-        ? `Altcoin Season is ${Math.round(overview.altcoinSeason)}; Korea breadth is unavailable.`
+    alt !== null && korea
+      ? `Altcoin Season is ${Math.round(alt)}, while ${korea.volumeWeightedPositiveBreadth.toFixed(1)}% of Korea trading value is in rising assets.`
+      : alt !== null
+        ? `Altcoin Season is ${Math.round(alt)}; Korea breadth is unavailable.`
         : korea
           ? `Korea raw and volume-weighted breadth are available; global altcoin season is unavailable.`
           : "Global and Korea breadth data are unavailable.",
@@ -131,24 +135,24 @@ export function riskAppetiteValue(fearGreed: number): number {
   return clamp(interpolate(fearGreed, [[0, 5], [20, 15], [40, 40], [55, 65], [75, 100], [85, 78], [95, 48], [100, 30]]));
 }
 
-function riskAppetite(overview: MarketOverview | null): ScoreCategory {
-  if (!overview) return category(CATEGORY_MAX.riskAppetite, null, "Sentiment data is unavailable.");
-  const value = overview.fearGreed.value;
+function riskAppetite(value: number | null): ScoreCategory {
+  if (value === null) return category(CATEGORY_MAX.riskAppetite, null, "Sentiment data is unavailable.");
   return category(
     CATEGORY_MAX.riskAppetite,
     riskAppetiteValue(value),
-    value >= 90
+    value > 75
       ? `Fear & Greed is ${Math.round(value)}; extreme readings receive an overheating penalty.`
       : `Fear & Greed is ${Math.round(value)}; strong but non-extreme appetite scores highest.`,
   );
 }
 
-function marketStructure(overview: MarketOverview | null, korea: KoreaMarketHeat | null): ScoreCategory {
+function marketStructure(alt: number | null, overview: MarketOverview | null, korea: KoreaMarketHeat | null): ScoreCategory {
   if (!overview) return category(CATEGORY_MAX.marketStructure, null, "Global market structure data is unavailable.");
   const participation = normalizedWeighted([
-    { value: clamp(overview.altcoinSeason), weight: 55 },
+    { value: alt === null ? null : clamp(alt), weight: 55 },
     { value: korea ? clamp(korea.volumeWeightedPositiveBreadth) : null, weight: 45 },
-  ]) ?? 50;
+  ]);
+  if (participation === null) return category(CATEGORY_MAX.marketStructure, null, "Breadth context is unavailable.");
   const btcContext = overview.btcDominance >= 62
     ? interpolate(participation, [[0, 25], [50, 40], [100, 58]])
     : overview.btcDominance < 44
@@ -179,17 +183,14 @@ export function calculateBullScore(input: ScoringInput): BullScoreResult {
   const categories = {
     marketActivity: marketActivity(input.overview, input.korea),
     capitalInflow: capitalInflow(input.stablecoins, input.etfFlows ?? null),
-    altcoinBreadth: altcoinBreadth(input.overview, input.korea),
-    riskAppetite: riskAppetite(input.overview),
-    marketStructure: marketStructure(input.overview, input.korea),
+    altcoinBreadth: altcoinBreadth(input.altcoinSeason, input.korea),
+    riskAppetite: riskAppetite(input.fearGreed),
+    marketStructure: marketStructure(input.altcoinSeason, input.overview, input.korea),
   };
-  const available = Object.values(categories).filter(
-    (item): item is ScoreCategory & { score: number } => item.score !== null,
-  );
-  const availableMax = available.reduce((sum, item) => sum + item.max, 0);
-  const score = availableMax === 0
-    ? null
-    : Math.round(clamp((available.reduce((sum, item) => sum + item.score, 0) / availableMax) * 100));
+  const available = Object.values(categories).filter((item) => item.score !== null);
+  const max = available.reduce((sum, item) => sum + item.max, 0);
+  const points = available.reduce((sum, item) => sum + (item.score ?? 0), 0);
+  const score = max ? Math.round(clamp((points / max) * 100)) : null;
 
   return { score, status: getBullStatus(score), categories };
 }

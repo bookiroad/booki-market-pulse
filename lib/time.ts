@@ -13,24 +13,6 @@ function validEpochMilliseconds(value: number, field: string): number {
   return date.getTime();
 }
 
-export function latestIsoTimestamp(
-  values: Array<string | null | undefined>,
-  fallback: string,
-): string {
-  const timestamps = values
-    .filter((value): value is string => Boolean(value))
-    .map((value) => Date.parse(value))
-    .filter(Number.isFinite);
-
-  const fallbackTimestamp = Date.parse(fallback);
-  const latest =
-    timestamps.length > 0
-      ? Math.max(...timestamps)
-      : validEpochMilliseconds(fallbackTimestamp, "fallback");
-
-  return new Date(latest).toISOString();
-}
-
 export function isoFromUnixSeconds(value: number, field: string): string {
   return new Date(validEpochMilliseconds(value * 1000, field)).toISOString();
 }
@@ -43,12 +25,9 @@ export function isoFromBithumbMilliseconds(
   const fetchTimestamp = validEpochMilliseconds(fetchedAt, "bithumb.fetchedAt");
   const kstWallClockTimestamp = sourceTimestamp - KST_OFFSET_MS;
 
-  // Bithumb currently encodes the KST wall-clock value as milliseconds. Pick
-  // the source interpretation closest to the fetch time so this remains safe
-  // if the upstream API later switches to a conventional Unix timestamp.
+  // Keep normal Unix milliseconds intact. Correct only a near-nine-hour future skew.
   const normalizedTimestamp =
-    Math.abs(kstWallClockTimestamp - fetchTimestamp) <
-    Math.abs(sourceTimestamp - fetchTimestamp)
+    Math.abs(kstWallClockTimestamp - fetchTimestamp) <= 3_600_000
       ? kstWallClockTimestamp
       : sourceTimestamp;
 

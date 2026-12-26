@@ -11,6 +11,9 @@ export interface MarketOverview {
   volume24h: number;
   btcDominance: number;
   ethDominance: number;
+}
+
+export interface Sentiment {
   fearGreed: {
     value: number;
     classification: string;
@@ -56,7 +59,7 @@ export interface KoreaAsset {
   symbol: string;
   name: string;
   price: number;
-  change24h: number;
+  changeSinceClose: number;
   tradingValue24h: number;
 }
 
@@ -99,6 +102,8 @@ export interface BullScoreResult {
 
 export interface DashboardData {
   overview: DataResult<MarketOverview>;
+  fearGreed: DataResult<Sentiment["fearGreed"]>;
+  altcoinSeason: DataResult<number>;
   trends: MarketTrends;
   stablecoins: DataResult<StablecoinLiquidity>;
   korea: DataResult<KoreaMarketHeat>;

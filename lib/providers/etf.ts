@@ -1,5 +1,5 @@
 import type { DataResult, EtfFlowData } from "@/types/market";
-import { available, unavailable } from "./shared";
+import { available, finiteNumber, unavailable } from "./shared";
 
 interface ManualEtfPayload {
   netFlowUsd?: unknown;
@@ -17,7 +17,7 @@ export async function getEtfFlows(): Promise<DataResult<EtfFlowData>> {
 
   try {
     const payload = JSON.parse(raw) as ManualEtfPayload;
-    const netFlowUsd = Number(payload.netFlowUsd);
+    const netFlowUsd = finiteNumber(payload.netFlowUsd, "netFlowUsd");
     const updatedAt = typeof payload.updatedAt === "string" ? payload.updatedAt : "";
 
     if (!Number.isFinite(netFlowUsd) || !updatedAt || Number.isNaN(Date.parse(updatedAt))) {

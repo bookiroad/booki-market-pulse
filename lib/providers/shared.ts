@@ -11,7 +11,7 @@ export function available<T>(data: T, updatedAt: string): DataResult<T> {
 }
 
 export function finiteNumber(value: unknown, field: string): number {
-  const number = typeof value === "string" ? Number(value) : value;
+  const number = typeof value === "string" && value.trim() ? Number(value) : value;
   if (typeof number !== "number" || !Number.isFinite(number)) {
     throw new Error(`Invalid numeric field: ${field}`);
   }
@@ -20,12 +20,11 @@ export function finiteNumber(value: unknown, field: string): number {
 
 export async function fetchJson<T>(
   url: string,
-  revalidate: number,
   headers?: HeadersInit,
 ): Promise<T> {
   const response = await fetch(url, {
     headers: { Accept: "application/json", ...headers },
-    next: { revalidate },
+    cache: "no-store",
     signal: AbortSignal.timeout(12_000),
   });
 

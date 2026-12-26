@@ -6,7 +6,41 @@ import type {
   Sentiment,
 } from "@/types/market";
 
-import { available, fetchJson, finiteNumber, unavailable } from "./shared";
+import { available, fetchJson as requestJson, finiteNumber, RateLimitError, unavailable as failure } from "./shared";
+
+export const CMC_THROTTLED = "CoinMarketCap rate limited";
+let resumeAt = 0;
+let queue = Promise.resolve();
+
+function unavailable<T>(error: unknown): DataResult<T> {
+  if (error instanceof Error && error.message === CMC_THROTTLED) {
+    return { data: null, updatedAt: null, error: CMC_THROTTLED };
+  }
+  return failure<T>(error);
+}
+
+// Serialize cache misses so one 429 stops the rest of this instance's batch.
+function fetchJson<T>(url: string, headers?: HeadersInit): Promise<T> {
+  const deadline = Date.now() + 12_000;
+  const result = queue.then(async () => {
+    if (Date.now() < resumeAt) throw new Error(CMC_THROTTLED);
+    resumeAt = 0;
+    if (Date.now() >= deadline) throw new Error("CoinMarketCap queue timed out");
+    try {
+      return await requestJson<T>(url, headers);
+    } catch (error) {
+      if (!(error instanceof RateLimitError)) throw error;
+      const value = error.retryAfter?.trim() ?? "";
+      const now = Date.now();
+      const retry = /^\d+$/.test(value) ? now + Number(value) * 1000 : Date.parse(value);
+      resumeAt = Math.max(now + 60_000, Number.isFinite(retry) ? retry : 0);
+      console.warn(`[CoinMarketCap] HTTP 429, pausing requests for ${Math.ceil((resumeAt - now) / 1000)}s`);
+      throw new Error(CMC_THROTTLED);
+    }
+  });
+  queue = result.then(() => {}, () => {});
+  return result;
+}
 
 const KEYLESS_BASE = "https://pro-api.coinmarketcap.com/public-api";
 const AUTHENTICATED_BASE = "https://pro-api.coinmarketcap.com";

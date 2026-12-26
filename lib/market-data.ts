@@ -1,5 +1,6 @@
 import { getKoreaMarketHeat } from "./providers/bithumb";
 import {
+  CMC_THROTTLED,
   getCoinMarketCapOverview,
   getFearGreed,
   getAltcoinSeason,
@@ -12,7 +13,7 @@ import { getStablecoinLiquidity } from "./providers/stablecoins";
 import { unavailable } from "./providers/shared";
 import type { DashboardData, DataResult } from "@/types/market";
 
-// One slot per feed per server instance. Never return expired results while refreshing.
+// One slot per feed per server instance. Always enforce the source age limit.
 export function cachedFeed<T>(load: () => Promise<DataResult<T>>, seconds: number, maxAgeHours?: number) {
   let cached: DataResult<T> | undefined;
   let pending: Promise<DataResult<T>> | undefined;
@@ -32,8 +33,12 @@ export function cachedFeed<T>(load: () => Promise<DataResult<T>>, seconds: numbe
     pending ??= load()
       .catch(unavailable<T>)
       .then((result) => {
-        cached = validate(result);
-        expires = Date.now() + 1000 * (cached.data === null ? 60 : seconds);
+        // Only latest feeds with an explicit source-age limit can bridge a CMC cooldown.
+        const fallback = result.error === CMC_THROTTLED && maxAgeHours !== undefined && cached
+          ? validate(cached)
+          : undefined;
+        cached = fallback?.data != null ? fallback : validate(result);
+        expires = Date.now() + 1000 * (result.data === null || cached.data === null ? 60 : seconds);
         pending = undefined;
         return cached;
       });
